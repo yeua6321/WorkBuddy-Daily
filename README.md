@@ -6,7 +6,7 @@
 
 **WorkBuddy 成长中心 · 全能签到脚本 · 单文件自包含（含国际版每日活跃与只读任务状态）**
 
-> 当前版本：**v59**（2026-11-26） · 最新更新：修复国际版 PushPlus 通知变量传递，兼容 `PUSHPLUS_TOKEN`
+> 当前版本：**v62**（2026-12-15） · 最新更新：脚本版本号 v3.56；五份翻译文档补齐 v60 新增环境变量
 
 [简体中文](README.md) · [English](docs/README.en.md) · [繁體中文](docs/README.zh-Hant.md) · [日本語](docs/README.ja.md) · [한국어](docs/README.ko.md) · [Português (BR)](docs/README.pt-BR.md)
 
@@ -20,7 +20,7 @@
 <img src="https://img.shields.io/badge/License-MIT-F472B6?style=for-the-badge" />
 <a href="https://github.com/L0NE-6/WorkBuddy-Daily/releases"><img src="https://img.shields.io/badge/%E2%AC%87%20Download-Releases-2ea44f?style=for-the-badge&logo=github" /></a>
 
-[✨ 速览](#-30-秒速览) · [🚀 青龙部署](#-部署方式一青龙面板三步) · [☁️ Actions](#-部署方式二github-actions零服务器--推荐) · [🔐 登录工具](#-登录工具短信验证码获取-token) · [🔧 环境变量](#-环境变量) · [⏰ 定时排查](#-私有仓库--import-后定时不触发issue-43) · [🚫 使用边界](#usage-policy) · [✦ 星轨](#-星轨-star-trail)
+[✨ 速览](#-30-秒速览) · [🚀 青龙部署](#-部署方式一青龙面板三步) · [☁️ Actions](#-部署方式二github-actions零服务器--推荐) · [🔐 登录工具](#-登录工具短信验证码获取-token) · [🐧 青龙本地登录](#-青龙本地登录) · [🔧 环境变量](#-环境变量) · [⏰ 定时排查](#-私有仓库--import-后定时不触发issue-43) · [🚫 使用边界](#usage-policy) · [✦ 星轨](#-星轨-star-trail)
 
 </div>
 
@@ -280,6 +280,25 @@ python workbuddy_login.py --verify           # 登录后额外验证 RT 是否�
 > 🛠️ **实现说明**：走官方**插件登录接口** `/v2/plugin/login/send-sms` 与 `/v2/plugin/login/token`，由服务端直接下发 `accessToken` / `refreshToken`，**不再解析 Keycloak 登录页表单**；输出前还会校验 JWT 三段结构、typ 和国内签发域，避免 `12153 token format error` 被带到后续任务。
 
 ---
+## 🐧 青龙本地登录
+
+> 青龙面板里跑不了交互式登录（要在终端敲手机号、验证码），所以单独拆了一个**免交互**的青龙版登录工具：`qinglong_local_login.py`。先把手机号写入青龙环境变量 `WORKBUDDY_PHONE`，再分两次执行：
+
+```bash
+# 第 1 步：发送短信验证码
+task qinglong_local_login.py -- send
+
+# 第 2 步：把验证码写入仅当前用户可读的文件，
+# 设置 WORKBUDDY_SMS_CODE_FILE 指向该文件，然后提交登录
+task qinglong_local_login.py -- login
+```
+
+**流程**：第 1 步向 `WORKBUDDY_PHONE` 对应账号发送验证码 → 收到短信后把验证码写入受保护文件，并通过 `WORKBUDDY_SMS_CODE_FILE` 提供给第 2 步；也支持 `WORKBUDDY_SMS_CODE` 或 stdin。服务端下发 Token 后会先刷新并校验 AT/RT，再写入 `WORKBUDDY_STATE_DIR`（未设置时用脚本同级目录）下的 `wb_credential.txt`（文件权限 `0600`，日志只打掩码）。若面板配了 `QL_CLIENT_ID` / `QL_CLIENT_SECRET`，会自动把凭据写进环境变量 `WORKBUDDY_REFRESH_TOKEN`（多账号：同一手机号覆盖、不同手机号保留）并删除本地临时文件；没配的话，把 `wb_credential.txt` 里那行 `手机号:AT:RT` 手动贴进变量即可。
+
+> ⚠️ 验证码、AT、RT 一律不打进日志；两次调用之间不要超过 300 秒，否则验证码过期要重发。验证码发送过于频繁会被上游限流，等 60 秒再试。
+
+---
+
 ## 🔑 如何获取变量值（首次必看）
 
 > 目标：拿到一行 `手机号:AT:RT`，其中 AT / RT 都是 **`eyJ` 开头的明文 JWT**。
@@ -732,6 +751,7 @@ WorkBuddy-Daily/
 │       └── workbuddy.yml        # GitHub Actions 定时工作流
 ├── workbuddy_daily.py           # 国内版主脚本（签到/任务/玩法，单文件自包含）
 ├── workbuddy_login.py           # 国内版登录工具（短信验证码换 Token）
+├── qinglong_local_login.py      # 青龙本地登录（免交互，两步命令换 Token）
 ├── workbuddy_intl_daily.py      # 国际版每日活跃 + 只读等级任务状态
 ├── workbuddy_intl_login.py      # 国际版设备授权登录工具
 ├── credits_report.py            # 可选：积分余额与到期报告
@@ -765,7 +785,7 @@ available for personal users」（2026-10-07 实测口径）。脚本会**自动
 ---
 
 ## 📦 版本与发布
-- **当前发布版**：`v59`（2026-11-26，国际版 PushPlus 变量传递修复）· **脚本版本**：`v3.55` · **登录工具**：`v2.1`
+- **当前发布版**：`v62`（2026-12-15，脚本版本号 v3.56 + 翻译文档补齐）· **脚本版本**：`v3.56` · **登录工具**：`v2.1`
 
 - **每次更新单独发一个 Release**：编号 `v1` → `v2` → `v3` …依次递增，**历史版本保留可下载，不覆盖、不合并**（方便回看与回退）
 
