@@ -631,8 +631,9 @@ class CoreBehaviorTests(unittest.TestCase):
         self.assertIn("任务发现部分口径失败", text)
         self.assertIn("mp_new_task", text)
         self.assertIn("未覆盖新任务", text)
-        self.assertIn("等级任务(只发现): first_chat", text)
-        self.assertIn("等级任务需客户端: wechat_linked", text)
+        self.assertIn("等级任务 2 项", text)
+        self.assertIn("first_chat=", text)
+        self.assertIn("wechat_linked=", text)
 
     def test_sequential_tasks_7_uses_pc_flow_and_web_claim(self):
         calls = []
@@ -3030,6 +3031,56 @@ class WebReportAndBuddyAppTests(unittest.TestCase):
 
         self.assertIs(True, enter["isFirstPage"])
 
+    def test_buddy_app_codes_discovers_new_discover_app_task(self):
+        """新版「体验 WorkBuddy『发现应用』」若换了 task_code，也要被认出来。"""
+        module = load_functions("_buddy_app_codes")
+        rows = [
+            {"task_code": "Buddy_App", "title": "发现应用"},
+            {"task_code": "Buddy_App_QQ", "title": "企鹅教师助手"},
+            {"task_code": "Discover_App_5_12", "title": "体验 WorkBuddy 「发现应用」",
+             "task_desc": "升级到电脑端5.12.3或以上版本，点击左上角「发现应用」进入任意一个 Buddy 应用。"},
+            {"task_code": "chat_5", "title": "和AI聊天5次"},
+        ]
+        codes = module["_buddy_app_codes"](rows=rows)
+        self.assertIn("Buddy_App", codes)
+        self.assertIn("Buddy_App_QQ", codes)
+        self.assertIn("Discover_App_5_12", codes)
+        self.assertNotIn("chat_5", codes)
+
+    def test_buddy_app_codes_snapshot_rows(self):
+        module = load_functions("_buddy_app_codes")
+        snap = {"rows": {"New_Buddy_Thing": {"task_code": "New_Buddy_Thing",
+                                             "title": "发现应用"}}}
+        self.assertIn("New_Buddy_Thing", module["_buddy_app_codes"](snapshot=snap))
+
+    def test_buddy_app_click_is_registered(self):
+        """线上实测的新任务 code Buddy_APP_Click 要进入名称表与已知集合。"""
+        names = assignment_value("TASK_NAME_CN")
+        self.assertIn("Buddy_APP_Click", names)
+        module = load_functions("_buddy_app_codes")
+        self.assertIn("Buddy_APP_Click", module["_buddy_app_codes"]())
+
+    def test_buddy_app_uses_real_qq_buddy_id_for_all_codes(self):
+        """Buddy_App 与动态新任务都要用真机验证过的企鹅教师助手 Buddy id。"""
+        seen = []
+
+        def prog(session, code):
+            if code in ("Buddy_App", "Discover_App_5_12"):
+                return "accepted", 0, 1
+            return None, None, None
+
+        module = load_functions(
+            "t_buddy_apps",
+            prog=prog,
+            QQ_TPL="cb_y5Dy46tPQGGWtueMxXbe",
+            desktop_buddy5_sequence=lambda uid, nick, bid, bname: seen.append((bid, bname)) or [],
+            report_desktop_events=lambda *args: 200,
+            claim=lambda session, code, log: True,
+            time=types.SimpleNamespace(sleep=lambda seconds: None),
+        )
+        module["t_buddy_apps"](object(), "uid-1", "nick", lambda m: None)
+        self.assertIn(("cb_y5Dy46tPQGGWtueMxXbe", "企鹅教师助手"), seen)
+
     def test_buddy_app_claims_only_after_completed_readback(self):
         claims = []
         calls = {"buddy": 0}
@@ -3045,6 +3096,7 @@ class WebReportAndBuddyAppTests(unittest.TestCase):
         module = load_functions(
             "t_buddy_apps",
             prog=prog,
+            QQ_TPL="cb_y5Dy46tPQGGWtueMxXbe",
             desktop_buddy5_sequence=lambda *args: [],
             report_desktop_events=lambda *args: 200,
             claim=lambda session, code, log: claims.append(code),
